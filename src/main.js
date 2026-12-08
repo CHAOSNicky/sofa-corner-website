@@ -139,7 +139,7 @@ function setupMap() {
 
 let lenis = null;
 if (!reduceMotion) {
-  lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9 });
+  lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 0.9 });
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((time) => lenis.raf(time * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -193,6 +193,7 @@ const player = new FramePlayer($('#walk-canvas'), {
   onProgress: showProgress,
 });
 gsap.ticker.add(() => player.tick());
+if (import.meta.env.DEV) window.__player = player; // for local testing only
 window.addEventListener('resize', () => player.resize());
 
 const intro = $('.intro');
