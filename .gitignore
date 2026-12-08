@@ -1,0 +1,27 @@
+# Private notes for Claude (contains local paths) - never publish (public repo)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.netlify/
+
+# Raw / intermediate frames (only the built WebP frames in public/frames are committed)
+*.png
+!public/**/*.png
+frames-src/
+frames-raw/
+
+# Logs and OS files
+*.log
+npm-debug.log*
+Thumbs.db
+.DS_Store

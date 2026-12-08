@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sofa Corner · Furniture &amp; Furnishing showroom</title>
+    <meta
+      name="description"
+      content="Walk through the Sofa Corner furniture showroom on Paramathi Road, Namakkal: customized sofas, teapoy tables, ergonomic chairs and desks, dining tables, beds, motorized curtains, mosquito nets and sofa restoration."
+    />
+    <meta name="theme-color" content="#14100d" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sofa Corner · Furniture &amp; Furnishing · Namakkal" />
+    <meta property="og:description" content="Take a walk through the Sofa Corner showroom in Namakkal." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FurnitureStore",
+        "name": "Sofa Corner - Furniture & Furnishing",
+        "telephone": "+91 94433 85420",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "1a, Paramathi Road",
+          "addressLocality": "Namakkal",
+          "addressRegion": "Tamil Nadu",
+          "addressCountry": "IN"
+        },
+        "geo": { "@type": "GeoCoordinates", "latitude": 11.217847, "longitude": 78.155891 },
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+            "opens": "09:30",
+            "closes": "20:30"
+          }
+        ],
+        "hasMap": "https://maps.app.goo.gl/GeqoZbCEFTB7UWfu7"
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#services" data-i18n="skip">Skip the walkthrough</a>
+
+    <header class="site-header" id="header">
+      <a class="brand" href="#top" aria-label="Sofa Corner">
+        <span class="brand-name">Sofa Corner</span>
+        <span class="brand-tag">Furniture &amp; Furnishing</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#top" data-i18n="nav.walk">Walkthrough</a>
+        <a href="#services" data-i18n="nav.services">Services</a>
+        <a href="#visit" data-i18n="nav.visit">Visit</a>
+        <a href="#contact" data-i18n="nav.contact">Contact</a>
+      </nav>
+      <div class="header-actions">
+        <button class="chip" type="button" data-video>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          <span data-i18n="btn.videoShort">Video</span>
+        </button>
+        <button class="chip chip-lang" type="button" id="lang-toggle" data-i18n-aria="lang.switchLabel">
+          <span data-i18n="lang.switch">தமிழ்</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Scroll-driven walkthrough -->
+      <section class="walk" id="walk" aria-label="Showroom walkthrough">
+        <div class="stage">
+          <canvas id="walk-canvas" aria-hidden="true"></canvas>
+          <div class="shade" aria-hidden="true"></div>
+
+          <div class="overlay intro is-visible">
+            <p class="eyebrow" data-i18n="hero.eyebrow">Sofa Corner · Furniture &amp; Furnishing · Namakkal</p>
+            <h1 data-i18n="hero.title">Walk through our showroom</h1>
+            <p class="lede" data-i18n="hero.lede">
+              Eight zones, from customized sofas to sofa restoration. Scroll to step inside.
+            </p>
+            <div class="actions">
+              <button class="btn btn-primary" type="button" data-video>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                <span data-i18n="btn.video">Watch full video</span>
+              </button>
+              <a class="btn btn-ghost" href="#visit" data-i18n="btn.visit">Plan a visit</a>
+            </div>
+            <div class="scroll-cue" aria-hidden="true"><i></i><span data-i18n="hero.scroll">Scroll to walk in</span></div>
+          </div>
+
+          <div id="zone-overlays"></div>
+
+          <div class="overlay outro">
+            <h2 data-i18n="outro.title">See it in person</h2>
+            <p class="lede" data-i18n="outro.lede">Come and see the collection, or send us an enquiry.</p>
+            <div class="actions">
+              <a class="btn btn-primary" href="#visit" data-i18n="btn.visit">Plan a visit</a>
+              <a class="btn btn-ghost" href="#contact" data-i18n="btn.enquire">Send an enquiry</a>
+            </div>
+          </div>
+
+          <nav class="rail" id="rail" data-i18n-aria="nav.zones" aria-label="Showroom zones"></nav>
+
+          <div class="loader" id="loader" role="status">
+            <span data-i18n="loader">Loading walkthrough</span>
+            <span class="loader-bar"><i id="loader-fill"></i></span>
+            <span id="loader-pct">0%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Services -->
+      <section class="section services" id="services">
+        <div class="container">
+          <div class="section-head reveal">
+            <p class="eyebrow" data-i18n="services.eyebrow">What we do</p>
+            <h2 data-i18n="services.title">Our services</h2>
+            <p class="lede" data-i18n="services.lede">Eight zones, one showroom. Pick one to see it in the walkthrough.</p>
+          </div>
+          <div class="cards" id="cards"></div>
+        </div>
+      </section>
+
+      <!-- Visit -->
+      <section class="section visit" id="visit">
+        <div class="container visit-grid">
+          <div>
+            <div class="section-head reveal">
+              <p class="eyebrow" data-i18n="visit.eyebrow">Visit</p>
+              <h2 data-i18n="visit.title">Visit the showroom</h2>
+            </div>
+            <div class="info-list reveal">
+              <div class="info-item">
+                <span class="info-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+                </span>
+                <div>
+                  <p class="info-label" data-i18n="visit.address">Address</p>
+                  <p class="info-value" data-shop="address"></p>
+                </div>
+              </div>
+              <div class="info-item">
+                <span class="info-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                </span>
+                <div>
+                  <p class="info-label" data-i18n="visit.hours">Opening hours</p>
+                  <p class="info-value" data-shop="hours"></p>
+                </div>
+              </div>
+              <a class="btn btn-ghost directions" id="directions" target="_blank" rel="noopener" hidden>
+                <span data-i18n="visit.directions">Get directions</span> <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+          <div class="map reveal" id="map">
+            <p class="map-empty" data-i18n="visit.mapPending">The map appears here once the location link is added.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Contact -->
+      <section class="section contact" id="contact">
+        <div class="container">
+          <div class="section-head reveal">
+            <p class="eyebrow" data-i18n="contact.eyebrow">Contact</p>
+            <h2 data-i18n="contact.title">Talk to us</h2>
+            <p class="lede" data-i18n="contact.lede">Call, chat on WhatsApp, or send an enquiry and we will get back to you.</p>
+          </div>
+          <div class="contact-grid">
+            <div class="contact-cards reveal">
+              <a class="contact-card" id="phone-card">
+                <span class="info-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg>
+                </span>
+                <span>
+                  <span class="info-label" id="phone-label">Phone</span>
+                  <span class="info-value" data-shop="phone"></span>
+                </span>
+              </a>
+              <a class="contact-card is-wa" id="wa-card" target="_blank" rel="noopener">
+                <span class="info-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20.5 12a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.1-4.3A8.5 8.5 0 1 1 20.5 12z" /><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5" /></svg>
+                </span>
+                <span>
+                  <span class="info-label" data-i18n="contact.whatsapp">WhatsApp</span>
+                  <span class="info-value" data-shop="whatsapp"></span>
+                </span>
+              </a>
+            </div>
+
+            <form class="form reveal" name="enquiry" method="POST" data-netlify="true" netlify-honeypot="bot-field" id="enquiry-form">
+              <input type="hidden" name="form-name" value="enquiry" />
+              <input type="hidden" name="language" id="form-lang" value="en" />
+              <p class="hp" aria-hidden="true"><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+              <h3 data-i18n="form.title">Send an enquiry</h3>
+              <label class="field">
+                <span data-i18n="form.name">Your name</span>
+                <input name="name" required autocomplete="name" />
+              </label>
+              <label class="field">
+                <span data-i18n="form.phone">Phone number</span>
+                <input name="phone" type="tel" required autocomplete="tel" inputmode="tel" />
+              </label>
+              <label class="field">
+                <span data-i18n="form.service">Interested in</span>
+                <select name="service" id="service-select" required>
+                  <option value="" data-i18n="form.choose">Choose a service</option>
+                </select>
+              </label>
+              <label class="field">
+                <span data-i18n="form.message">Message (optional)</span>
+                <textarea name="message" rows="4"></textarea>
+              </label>
+              <button class="btn btn-primary" type="submit" id="form-send" data-i18n="form.send">Send enquiry</button>
+              <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>© <span id="year"></span> Sofa Corner · Furniture &amp; Furnishing</span>
+      <span data-i18n="footer.rights">All rights reserved.</span>
+    </footer>
+
+    <a class="wa-fab" id="wa-fab" data-i18n-aria="contact.chat" aria-label="Chat on WhatsApp" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.1-4.3A8.5 8.5 0 1 1 20.5 12z" /><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5" /></svg>
+    </a>
+
+    <dialog class="video-dialog" id="video-dialog" data-i18n-aria="video.title" aria-label="Sofa Corner showroom walkthrough video">
+      <button class="video-close" type="button" id="video-close" data-i18n-aria="video.close" aria-label="Close video">×</button>
+      <video id="video" controls playsinline preload="none"></video>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
