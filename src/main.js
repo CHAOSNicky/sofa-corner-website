@@ -9,12 +9,20 @@ import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-import { FRAME_COUNT, FRAME_WIDTHS, ZONES, INTRO_OUT, OUTRO_IN, WALK_SCREENS, VIDEO_URL, frameUrl } from './config.js';
+import { FRAME_COUNT, FRAME_SETS, ZONES, INTRO_OUT, OUTRO_IN, WALK_SCREENS, VIDEO_URL, frameUrl } from './config.js';
 import { SHOP } from './shop.js';
 import { STRINGS, t, getLang, setLang, applyLanguage, onLangChange } from './i18n.js';
-import { FramePlayer } from './frames.js';
+import { FramePlayer, canDecodeAvif } from './frames.js';
 
 gsap.registerPlugin(ScrollTrigger);
+
+// Development only: ?slownet simulates the live site's first-visit network (see src/dev/slow-network.js).
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('slownet')) {
+  const { installSlowNetwork } = await import('./dev/slow-network.js');
+  installSlowNetwork();
+}
+// AVIF frames where the browser can show them (most), else the WebP backup. Dev only: ?noavif tests the backup.
+const avif = !(import.meta.env.DEV && new URLSearchParams(location.search).has('noavif')) && (await canDecodeAvif());
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -48,7 +56,10 @@ function buildZones() {
       'beforeend',
       `<article class="card reveal">
         <button class="card-media" type="button" data-frame="${z.thumb}" data-i18n-aria="services.see">
-          <img src="${frameUrl(1280, z.thumb)}" alt="" loading="lazy" decoding="async" width="1280" height="720" />
+          <picture>
+            <source srcset="${frameUrl(FRAME_SETS.avif1280, z.thumb)}" type="image/avif" />
+            <img src="${frameUrl(FRAME_SETS.webp1280, z.thumb)}" alt="" loading="lazy" decoding="async" width="1280" height="720" />
+          </picture>
         </button>
         <div class="card-body">
           <p class="card-n">${z.n}</p>
@@ -170,27 +181,14 @@ const walk = $('#walk');
 walk.style.setProperty('--walk-screens', WALK_SCREENS);
 
 const loader = $('#loader');
-let progressQueued = false;
-let lastProgress = null;
-function showProgress(p) {
-  lastProgress = p;
-  if (progressQueued) return;
-  progressQueued = true;
-  requestAnimationFrame(() => {
-    progressQueued = false;
-    const { loaded, total, capped } = lastProgress;
-    const pct = Math.floor((loaded / total) * 100);
-    $('#loader-pct').textContent = `${pct}%`;
-    $('#loader-fill').style.width = `${pct}%`;
-    loader.classList.toggle('is-done', loaded >= total || capped);
-  });
-}
 
 const player = new FramePlayer($('#walk-canvas'), {
   count: FRAME_COUNT,
-  widths: FRAME_WIDTHS,
+  sets: FRAME_SETS,
+  avif,
   urlFor: frameUrl,
-  onProgress: showProgress,
+  // small hint only while the picture can't keep up with the scroll (or before the first frame)
+  onStatus: ({ buffering }) => loader.classList.toggle('is-done', !buffering),
 });
 gsap.ticker.add(() => player.tick());
 if (import.meta.env.DEV) window.__player = player; // for local testing only
@@ -269,7 +267,7 @@ const dialog = $('#video-dialog');
 const video = $('#video');
 function openVideo() {
   if (!video.getAttribute('src')) {
-    video.poster = frameUrl(1280, 1);
+    video.poster = frameUrl(avif ? FRAME_SETS.avif1280 : FRAME_SETS.webp1280, 1);
     video.src = VIDEO_URL;
   }
   dialog.showModal();

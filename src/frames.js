@@ -1,11 +1,17 @@
 // Scroll-driven frame player.
 //
-// Loading: frames are fetched as compressed WebP blobs, first around the current position (further
-// ahead the faster you scroll), then the whole film coarse-to-fine (every 96th frame, every 48th, ...
-// down to every frame). On phones and low-memory devices the blobs kept in memory are capped; the
-// farthest are dropped and re-fetched from the browser's HTTP cache when needed.
+// Frame sets: AVIF (about 57 % of the WebP size at the same measured quality), in 1920 or 1280 wide, or
+// for upright screens a 1080x1080 centre square (the only part of the frame they show). Browsers
+// without AVIF get the 1280 WebP set. The set changes if the screen turns between upright and wide.
 //
-// Smooth playback: decoding a 1920px WebP takes ~15-40 ms, longer than one screen refresh, so frames
+// Loading: frames are fetched as compressed blobs, many at a time (on the live site each request
+// waits ~0.4 s before data flows, so parallel requests matter more than bandwidth). The order follows
+// where the visitor is: full detail just ahead, a rough version of the rest early (every 96th, 48th ...
+// frame counts as nearer than it is), and the gaps fill in as the visitor moves. On phones and
+// low-memory devices the blobs kept in memory are capped; the farthest are dropped and re-fetched from
+// the browser's HTTP cache when needed.
+//
+// Smooth playback: decoding a 1920px frame takes ~10-40 ms, longer than one screen refresh, so frames
 // are decoded ahead of time by a pool of background workers, along the direction and speed of the
 // scroll, into a buffer of ready bitmaps. Only the part of the frame that is visible on screen is kept
 // (at full resolution), which saves memory on phones. The displayed position eases toward the scroll
@@ -79,39 +85,60 @@ class DecoderPool {
   }
 }
 
+// ---------------------------------------------------------------- AVIF support
+
+const TINY_AVIF =
+  'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAABoAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAibWRhdBIACgc4ADaQENBpMg0ZQmMEwAA0AASQQM1A';
+
+// Decodes a 2x2 AVIF the same way the frames are decoded. Resolves false if that fails or takes too long.
+export function canDecodeAvif() {
+  const bytes = Uint8Array.from(atob(TINY_AVIF), (ch) => ch.charCodeAt(0));
+  const test = createImageBitmap(new Blob([bytes], { type: 'image/avif' })).then(
+    (bmp) => {
+      const ok = bmp.width === 2;
+      bmp.close();
+      return ok;
+    },
+    () => false,
+  );
+  return Promise.race([test, new Promise((resolve) => setTimeout(() => resolve(false), 1500))]);
+}
+
 // ---------------------------------------------------------------- player
 
 export class FramePlayer {
-  constructor(canvas, { count, widths, urlFor, onProgress = () => {} }) {
+  constructor(canvas, { count, sets, avif, urlFor, onStatus = () => {} }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.count = count;
+    this.sets = sets;
+    this.avif = avif;
     this.urlFor = urlFor;
-    this.onProgress = onProgress;
+    this.onStatus = onStatus; // called with { buffering } when that changes
 
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const memoryGB = navigator.deviceMemory || 8;
     this.small = coarse || memoryGB <= 4;
     this.memCap = (this.small ? 220 : 1200) * 1048576; // compressed blobs
     this.decodeBudget = (this.small ? 160 : Math.min(480, memoryGB * 60)) * 1048576; // decoded bitmaps
-    this.concurrency = 8; // parallel downloads
-    this.width = this.pickWidth(widths);
-    this.srcW = this.width;
-    this.srcH = Math.round((this.width * 9) / 16);
+    this.concurrency = this.small ? 16 : 24; // parallel downloads
 
     const cores = navigator.hardwareConcurrency || 4;
     this.pool = new DecoderPool(Math.max(2, Math.min(6, cores - 2)));
 
-    // downloads
-    this.blobs = new Array(count + 1).fill(null);
-    this.state = new Uint8Array(count + 1);
-    this.tries = new Uint8Array(count + 1);
-    this.seen = new Uint8Array(count + 1);
-    this.loadedUnique = 0;
-    this.bytes = 0;
-    this.active = 0;
-    this.passIdx = 0;
-    this.passPos = 1;
+    // downloads (per frame set: see useSet)
+    this.set = null;
+    this.gen = 0;
+    this.firstDrawAt = 0;
+    this.failedOnce = false;
+    // how coarse each frame is: 1, 97, 193 ... form the every-96th skeleton; most even frames are finest
+    this.level = new Uint8Array(count + 1);
+    this.levelW = new Float32Array(count + 1);
+    for (let i = 1; i <= count; i++) {
+      const s = PASSES.find((n) => (i - 1) % n === 0);
+      this.level[i] = s;
+      this.levelW[i] = 1 / Math.sqrt(s);
+    }
 
     // playback
     this.target = 1; // scroll position, in frames (fractional)
@@ -126,7 +153,6 @@ export class FramePlayer {
     this.drawn = 0;
     this.bitmaps = new Map(); // frame -> decoded bitmap of the visible crop
     this.inflight = new Set();
-    this.decodeFails = new Uint8Array(count + 1);
     this.cropKey = '';
     this.crop = null;
     this.cropVersion = 0;
@@ -134,28 +160,49 @@ export class FramePlayer {
     this.stale = null; // last picture from before a resize, shown until new frames are ready
     this.focusX = 0.5;
     this.stats = { n: 0, ms: 0 };
+    this.buffering = true;
+    this.offSince = 0;
 
+    this.useSet(this.pickSet());
     this.resize();
     this.pump();
   }
 
-  // 1920 frames for large or high-density screens (and phones, where the frame is cropped to fill
-  // the height), 1280 otherwise.
-  pickWidth(widths) {
-    const [small, large] = [Math.min(...widths), Math.max(...widths)];
-    if (navigator.connection && navigator.connection.saveData) return small;
+  // Upright screens: the centre square. Wide screens: 1920 for large or high-density screens, 1280
+  // otherwise. No AVIF: the 1280 WebP set.
+  pickSet() {
+    const { sets } = this;
+    if (!this.avif) return sets.webp1280;
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    if (w < h) return sets.portrait;
+    if (navigator.connection && navigator.connection.saveData) return sets.avif1280;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const drawn = Math.max(window.innerWidth, (window.innerHeight * 16) / 9) * dpr;
-    return drawn > small * 1.15 ? large : small;
+    return drawn > 1280 * 1.15 ? sets.avif1920 : sets.avif1280;
   }
 
-  get progress() {
-    return {
-      loaded: this.loadedUnique,
-      total: this.count,
-      // phones stop prefetching the whole film once the memory cap is reached
-      capped: this.passIdx < PASSES.length && this.bytes > this.memCap * 0.9,
-    };
+  // Start over with another frame set (first set, or the screen turned): downloads of the old set
+  // are cancelled. What is on screen stays until frames of the new set are ready.
+  useSet(set) {
+    const n = this.count + 1;
+    if (this.abort) this.abort.abort();
+    this.abort = new AbortController();
+    this.gen++;
+    this.set = set;
+    this.srcW = set.w;
+    this.srcH = set.h;
+    this.cropKey = ''; // decoded frames of the old set are not reused
+    this.blobs = new Array(n).fill(null);
+    this.state = new Uint8Array(n);
+    this.tries = new Uint8Array(n);
+    this.decodeFails = new Uint8Array(n);
+    this.seen = new Uint8Array(n);
+    this.loadedAt = new Float32Array(n); // ms since page start, for measuring
+    this.loadedUnique = 0;
+    this.bytes = 0;
+    this.active = 0;
+    this.recentLoads = []; // times of recent downloads, to know how fast frames arrive
   }
 
   setTarget(frame) {
@@ -170,6 +217,10 @@ export class FramePlayer {
     const w = Math.round(this.canvas.clientWidth * dpr);
     const h = Math.round(this.canvas.clientHeight * dpr);
     if (!w || !h) return;
+    const set = this.pickSet();
+    const setChanged = set.dir !== this.set.dir || set.ext !== this.set.ext;
+    // keep the 1920/1280 choice made at the start; change only between upright and wide
+    if (setChanged && (set === this.sets.portrait || this.set === this.sets.portrait)) this.useSet(set);
     const sizeChanged = w !== this.canvas.width || h !== this.canvas.height;
     if (sizeChanged) {
       this.canvas.width = w;
@@ -203,62 +254,86 @@ export class FramePlayer {
       const bmp = this.bitmaps.get(this.drawn) || this.stale;
       if (bmp) this.paint(bmp);
     }
+    if (this.active === 0) this.pump();
   }
 
   // ---------------------------------------------------------------- downloading
 
   pump() {
-    while (this.active < this.concurrency) {
-      const i = this.nextToLoad();
-      if (!i) break;
-      this.load(i);
-    }
+    // the very first frame goes alone, so the storefront shows as early as possible
+    const limit = this.loadedUnique > 0 || this.failedOnce || this.drawn || this.stale ? this.concurrency : 1;
+    const free = limit - this.active;
+    if (free <= 0) return;
+    for (const { i, score } of this.pickToLoad(free)) this.load(i, score < 24 ? 'high' : 'low');
   }
 
-  nextToLoad() {
-    const { count, state, dir } = this;
+  // The k most useful frames to download next. Usefulness falls with distance from the current
+  // position (behind counts 3x farther than ahead), and coarse frames count as nearer than they are
+  // (distance / sqrt(coarseness)), with the every-48th/96th skeleton early. The result: full detail
+  // just ahead, thinning out with distance, and a rough version of the whole film within seconds.
+  pickToLoad(k) {
+    const { count, state, dir, level, levelW } = this;
     const c = Math.round(this.target);
-    const want = (i) => i >= 1 && i <= count && (state[i] === IDLE || state[i] === EVICTED);
-    // 1. around the current position, nearest first, further ahead the faster we move
-    const ahead = Math.max(this.small ? 40 : 60, this.lookahead), behind = 12;
-    for (let d = 0; d <= ahead; d++) {
-      if (want(c + dir * d)) return c + dir * d;
-      if (d <= behind && want(c - dir * d)) return c - dir * d;
+    const memFull = this.bytes > this.memCap * 0.9;
+    const near = Math.max(this.small ? 40 : 60, this.lookahead);
+    // scrolling faster than frames arrive: for the next few seconds of scrolling, fetch every n-th frame
+    // first (n = how many times faster), so the picture keeps moving; the gaps fill in afterwards
+    const speedFps = Math.abs(this.vel) * 1000;
+    const now = performance.now();
+    while (this.recentLoads.length && this.recentLoads[0] < now - 2000) this.recentLoads.shift();
+    const arriveFps = Math.max(1, this.recentLoads.length / 2);
+    const need = speedFps / arriveFps;
+    const minLevel = need > 1.3 ? [2, 3, 6, 12, 24, 48, 96].find((n) => n >= need) || 96 : 1;
+    const fastZone = speedFps * 4;
+    const best = [];
+    for (let i = 1; i <= count; i++) {
+      const st = state[i];
+      if (st !== IDLE && st !== EVICTED) continue;
+      const d = (i - c) * dir;
+      const dist = d >= 0 ? d : -d * 3;
+      // dropped to save memory, or memory full: only what is needed right here
+      if ((st === EVICTED || memFull) && dist > near) continue;
+      let score = dist * levelW[i];
+      if (level[i] >= 48) score = Math.min(score, 30);
+      if (minLevel > 1 && d >= 0 && d <= fastZone && level[i] < minLevel) score = score * 4 + 50;
+      if (best.length === k && score >= best[k - 1].score) continue;
+      let at = best.length;
+      while (at > 0 && best[at - 1].score > score) at--;
+      best.splice(at, 0, { i, score });
+      if (best.length > k) best.pop();
     }
-    // 2. the whole film, coarse to fine, while memory allows
-    if (this.bytes > this.memCap * 0.9) return 0;
-    while (this.passIdx < PASSES.length) {
-      const stride = PASSES[this.passIdx];
-      while (this.passPos <= count) {
-        const i = this.passPos;
-        this.passPos += stride;
-        if (state[i] === IDLE) return i;
-      }
-      this.passIdx++;
-      this.passPos = 1;
-    }
-    return 0;
+    return best;
   }
 
-  async load(i) {
+  async load(i, priority = 'auto') {
+    const { gen, set } = this;
     this.state[i] = LOADING;
     this.active++;
     let failed = false;
     try {
-      const res = await fetch(this.urlFor(this.width, i));
+      const res = await fetch(this.urlFor(set, i), { priority, signal: this.abort.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
+      let blob = await res.blob();
+      if (gen !== this.gen) return; // frame set changed meanwhile
+      // label the data by what it is, in case a server sends another content type
+      const type = `image/${set.ext}`;
+      if (blob.type !== type) blob = blob.slice(0, blob.size, type);
       this.blobs[i] = blob;
       this.state[i] = READY;
       this.bytes += blob.size;
       if (!this.seen[i]) {
         this.seen[i] = 1;
+        this.loadedAt[i] = performance.now();
+        const now = performance.now();
+        this.recentLoads.push(now);
+        while (this.recentLoads[0] < now - 2000) this.recentLoads.shift();
         this.loadedUnique++;
-        this.onProgress(this.progress);
       }
       if (this.bytes > this.memCap) this.evictBlobs();
     } catch {
+      if (gen !== this.gen) return; // cancelled: frame set changed
       failed = true;
+      this.failedOnce = true;
       this.state[i] = ++this.tries[i] >= 3 ? FAILED : IDLE;
     }
     // after a failure, wait a little before using the slot again
@@ -306,6 +381,17 @@ export class FramePlayer {
     this.want = want;
     this.schedule(want);
     this.present(want);
+
+    // "buffering": the picture has been more than a step away from where it should be for a moment
+    // (scrolling faster than frames arrive)
+    const off = !this.drawn || Math.abs(this.drawn - want) > Math.max(3, this.stride * 2);
+    if (!off) this.offSince = 0;
+    else if (!this.offSince) this.offSince = now;
+    const buffering = !this.drawn || (off && now - this.offSince > 300);
+    if (buffering !== this.buffering) {
+      this.buffering = buffering;
+      this.onStatus({ buffering });
+    }
   }
 
   // Decode the frames we are about to show: the current one, then ahead along the scroll at the
@@ -317,6 +403,19 @@ export class FramePlayer {
     if (speed < 1.5) this.stride = 1;
     else if (Math.abs(speed - this.stride) > 0.8) this.stride = Math.round(speed);
     const { stride, dir } = this;
+
+    // not downloaded here yet: decode the nearest downloaded frame on each side, to show something close
+    if (this.state[want] !== READY && !this.bitmaps.has(want)) {
+      const has = (i) => i >= 1 && i <= this.count && (this.state[i] === READY || this.bitmaps.has(i));
+      for (const side of [-dir, dir]) {
+        for (let d = 1; d <= 96; d++) {
+          if (!has(want + side * d)) continue;
+          if (!this.request(want + side * d)) return;
+          break;
+        }
+      }
+    }
+
     const ahead = moving ? Math.min(LOOKAHEAD, Math.floor(this.bitmapCap * 0.7)) : 6;
     this.lookahead = ahead * stride + 10;
 
@@ -361,6 +460,7 @@ export class FramePlayer {
       },
       () => {
         this.inflight.delete(i);
+        if (version !== this.cropVersion) return;
         if (++this.decodeFails[i] >= 3 && this.blobs[i]) {
           // unreadable file: fetch it again
           this.bytes -= this.blobs[i].size;
@@ -396,9 +496,10 @@ export class FramePlayer {
       if (this.bitmaps.has(want + this.dir * d)) best = want + this.dir * d;
       else if (this.bitmaps.has(want - this.dir * d)) best = want - this.dir * d;
     }
-    if (!best && !this.drawn) {
-      // nothing near yet (start, or after a resize): show whatever is closest
-      let bestD = Infinity;
+    if (!best) {
+      // nothing close is ready (still downloading, or just after a jump or resize): show the nearest
+      // ready frame if it is closer than what is on screen
+      let bestD = this.drawn ? Math.abs(this.drawn - want) : Infinity;
       for (const k of this.bitmaps.keys()) {
         const d = Math.abs(k - want);
         if (d < bestD) { bestD = d; best = k; }
@@ -409,6 +510,7 @@ export class FramePlayer {
     if (this.drawn && (best - this.drawn) * this.dir < 0 && Math.abs(this.drawn - want) <= tol) return;
     this.paint(this.bitmaps.get(best));
     this.drawn = best;
+    if (!this.firstDrawAt) this.firstDrawAt = performance.now();
     if (this.stale) {
       this.stale.close();
       this.stale = null;

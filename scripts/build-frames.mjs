@@ -1,11 +1,17 @@
-// Converts the rendered walkthrough PNG frames into web-ready WebP frames.
+// Converts the rendered walkthrough PNG frames into web-ready frames.
 //
 // Usage:
 //   npm run frames -- <source-folder> [--from 1] [--to 2430] [--force]
 //   (or set FRAMES_SRC instead of passing <source-folder>)
 //
 // Input : <source-folder>/final_0001.png ... final_2430.png (1920x1080)
-// Output: public/frames/1920/0001.webp ... and public/frames/1280/0001.webp ...
+// Output (NNNN = 0001 ... 2430):
+//   public/frames/1920/NNNN.avif      full frame, large or high-density screens
+//   public/frames/1280/NNNN.avif      full frame, smaller screens
+//   public/frames/portrait/NNNN.avif  centre 1080x1080 of the full frame: upright phones and tablets only
+//                                     ever show this part, so it is the same pixels for less download
+//   public/frames/1280/NNNN.webp      backup for browsers without AVIF
+// AVIF q60 measured as close to the original render as WebP q85, at about 57 % of the size.
 // Existing outputs are skipped unless --force is given, so the script can be resumed.
 
 import fs from 'node:fs/promises';
@@ -18,10 +24,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'public', 'frames');
 
 const FRAME_COUNT = 2430;
-const WIDTHS = [1920, 1280];
-const QUALITY = 85;
+const AVIF = { quality: 60, effort: 4, chromaSubsampling: '4:2:0' };
+const WEBP = { quality: 85, effort: 4 };
+// Keep the portrait crop in step with FramePlayer (centred: focusX 0.5).
+const PORTRAIT = { left: (1920 - 1080) / 2, top: 0, width: 1080, height: 1080 };
+const SETS = [
+  { dir: '1920', ext: 'avif', make: (img) => img.avif(AVIF) },
+  { dir: '1280', ext: 'avif', make: (img) => img.resize({ width: 1280, kernel: 'lanczos3' }).avif(AVIF) },
+  { dir: 'portrait', ext: 'avif', make: (img) => img.extract(PORTRAIT).avif(AVIF) },
+  { dir: '1280', ext: 'webp', make: (img) => img.resize({ width: 1280, kernel: 'lanczos3' }).webp(WEBP) },
+];
 const SRC_PATTERN = (i) => `final_${String(i).padStart(4, '0')}.png`;
-const OUT_NAME = (i) => `${String(i).padStart(4, '0')}.webp`;
+const OUT_NAME = (i, ext) => `${String(i).padStart(4, '0')}.${ext}`;
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -41,25 +55,21 @@ if (!src) {
 const exists = (p) => fs.access(p).then(() => true, () => false);
 
 async function convert(i) {
-  const input = path.join(src, SRC_PATTERN(i));
-  const targets = WIDTHS.map((w) => ({ w, file: path.join(OUT_DIR, String(w), OUT_NAME(i)) }));
   const todo = [];
-  for (const t of targets) if (force || !(await exists(t.file))) todo.push(t);
+  for (const set of SETS) {
+    const file = path.join(OUT_DIR, set.dir, OUT_NAME(i, set.ext));
+    if (force || !(await exists(file))) todo.push({ ...set, file });
+  }
   if (!todo.length) return { skipped: true, bytes: 0 };
 
-  const base = sharp(await fs.readFile(input));
+  const base = sharp(await fs.readFile(path.join(src, SRC_PATTERN(i)))).removeAlpha();
   let bytes = 0;
-  for (const { w, file } of todo) {
-    let img = base.clone();
-    if (w !== 1920) img = img.resize({ width: w, kernel: 'lanczos3' });
-    const info = await img.webp({ quality: QUALITY, effort: 4 }).toFile(file);
-    bytes += info.size;
-  }
+  for (const { make, file } of todo) bytes += (await make(base.clone()).toFile(file)).size;
   return { skipped: false, bytes };
 }
 
 async function main() {
-  for (const w of WIDTHS) await fs.mkdir(path.join(OUT_DIR, String(w)), { recursive: true });
+  for (const dir of new Set(SETS.map((s) => s.dir))) await fs.mkdir(path.join(OUT_DIR, dir), { recursive: true });
 
   const frames = [];
   for (let i = from; i <= to; i++) frames.push(i);

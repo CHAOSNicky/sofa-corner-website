@@ -19,7 +19,7 @@ export const STRINGS = {
     'hero.title': 'Walk through our showroom',
     'hero.lede': 'Eight zones, from customized sofas to sofa restoration. Scroll to step inside.',
     'hero.scroll': 'Scroll to walk in',
-    loader: 'Loading walkthrough',
+    loader: 'Loading walkthrough…',
 
     'zone.sofas.name': 'Customized Sofas',
     'zone.sofas.line': 'Built to your size, fabric and colour.',
@@ -100,7 +100,7 @@ export const STRINGS = {
     'hero.title': 'எங்கள் ஷோரூமைச் சுற்றிப் பாருங்கள்',
     'hero.lede': 'தனிப்பயன் சோஃபாக்கள் முதல் சோஃபா புதுப்பித்தல் வரை எட்டு பகுதிகள். உள்ளே செல்ல கீழே ஸ்க்ரோல் செய்யுங்கள்.',
     'hero.scroll': 'உள்ளே செல்ல ஸ்க்ரோல் செய்யுங்கள்',
-    loader: 'சுற்றுலா ஏற்றப்படுகிறது',
+    loader: 'சுற்றுலா ஏற்றப்படுகிறது…',
 
     'zone.sofas.name': 'தனிப்பயன் சோஃபாக்கள்',
     'zone.sofas.line': 'உங்கள் அளவு, துணி, நிறத்திற்கு ஏற்ப செய்யப்படுகிறது.',

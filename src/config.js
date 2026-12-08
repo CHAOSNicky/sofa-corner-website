@@ -1,14 +1,22 @@
 // Walkthrough settings.
 //
-// FRAME_BASE_URL: where the WebP frames are served from. Default is this site (/frames).
+// FRAME_BASE_URL: where the frames are served from. Default is this site (/frames).
 // To move the frames to another server later, set VITE_FRAME_BASE_URL (in .env or the
 // Netlify environment) to that server's frames folder, e.g. https://media.example.com/frames
 export const FRAME_BASE_URL = (import.meta.env.VITE_FRAME_BASE_URL || '/frames').replace(/\/$/, '');
 export const VIDEO_URL = import.meta.env.VITE_VIDEO_URL || '/video/sofa-corner-walkthrough.mp4';
 
 export const FRAME_COUNT = 2430; // 81 s at 30 fps
-export const FRAME_WIDTHS = [1280, 1920];
-export const frameUrl = (width, i) => `${FRAME_BASE_URL}/${width}/${String(i).padStart(4, '0')}.webp`;
+// Frame sets made by scripts/build-frames.mjs. The player picks one by browser support and screen shape.
+export const FRAME_SETS = {
+  avif1920: { dir: '1920', ext: 'avif', w: 1920, h: 1080 },
+  avif1280: { dir: '1280', ext: 'avif', w: 1280, h: 720 },
+  // centre 1080x1080 of the full frame: all that an upright screen shows (the frame fills its height)
+  portrait: { dir: 'portrait', ext: 'avif', w: 1080, h: 1080 },
+  // backup for browsers without AVIF
+  webp1280: { dir: '1280', ext: 'webp', w: 1280, h: 720 },
+};
+export const frameUrl = (set, i) => `${FRAME_BASE_URL}/${set.dir}/${String(i).padStart(4, '0')}.${set.ext}`;
 
 // Scroll length of the whole walkthrough, in screen heights.
 export const WALK_SCREENS = 30;

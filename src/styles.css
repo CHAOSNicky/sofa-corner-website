@@ -538,10 +538,20 @@ p {
 
 .loader-bar i {
   display: block;
-  width: 0;
+  width: 40%;
   height: 100%;
+  border-radius: 3px;
   background: var(--accent);
-  transition: width 0.3s;
+  animation: loader-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes loader-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
 }
 
 /* ------------------------------------------------------------ buttons */
@@ -666,6 +676,12 @@ p {
   border: 0;
   background: #0d0a08;
   cursor: pointer;
+}
+
+.card-media picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .card-media img {

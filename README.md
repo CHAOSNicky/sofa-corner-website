@@ -16,9 +16,18 @@ npm run build    # output in dist/
 
 ## Frames
 
-`public/frames/1920/` and `public/frames/1280/` hold the walkthrough as WebP (quality 85), `0001.webp` to
-`2430.webp`. The site picks the size that suits the screen. To rebuild them from the rendered PNGs
-(`final_0001.png` ... `final_2430.png`):
+`public/frames/` holds the walkthrough, frames `0001` to `2430`, in four sets. The site picks one by
+browser support and screen shape:
+
+| Folder | Format | Used for |
+|---|---|---|
+| `1920/*.avif` | AVIF q60, 1920×1080 | large or high-density wide screens |
+| `1280/*.avif` | AVIF q60, 1280×720 | smaller wide screens |
+| `portrait/*.avif` | AVIF q60, centre 1080×1080 | upright phones and tablets (they only show the centre) |
+| `1280/*.webp` | WebP q85, 1280×720 | browsers without AVIF |
+
+AVIF q60 measured as close to the original render as WebP q85, at about 57 % of the size. To rebuild the
+frames from the rendered PNGs (`final_0001.png` ... `final_2430.png`):
 
 ```bash
 npm run frames -- <folder-with-the-pngs>
