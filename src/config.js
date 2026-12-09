@@ -21,6 +21,11 @@ export const frameUrl = (set, i) => `${FRAME_BASE_URL}/${set.dir}/${String(i).pa
 // Scroll length of the whole walkthrough, in screen heights.
 export const WALK_SCREENS = 30;
 
+// Opening loading screen (src/gate.js): it waits until the rest of the walk can download in the time a
+// visitor scrolling at a normal pace (the whole walk in NORMAL_WALK_SECONDS) takes, or GATE_MAX_MS at most.
+export const NORMAL_WALK_SECONDS = 40;
+export const GATE_MAX_MS = 15000;
+
 // Opening text fades out by this frame; closing text shows from this frame on.
 export const INTRO_OUT = 150;
 export const OUTRO_IN = 2322;

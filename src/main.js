@@ -9,17 +9,43 @@ import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-import { FRAME_COUNT, FRAME_SETS, ZONES, INTRO_OUT, OUTRO_IN, WALK_SCREENS, VIDEO_URL, frameUrl } from './config.js';
+import {
+  FRAME_COUNT,
+  FRAME_SETS,
+  ZONES,
+  INTRO_OUT,
+  OUTRO_IN,
+  WALK_SCREENS,
+  NORMAL_WALK_SECONDS,
+  GATE_MAX_MS,
+  VIDEO_URL,
+  frameUrl,
+} from './config.js';
 import { SHOP } from './shop.js';
 import { STRINGS, t, getLang, setLang, applyLanguage, onLangChange } from './i18n.js';
 import { FramePlayer, canDecodeAvif } from './frames.js';
+import { runGate } from './gate.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Development only: ?slownet simulates the live site's first-visit network (see src/dev/slow-network.js).
+// Opening loading screen: everything behind it stays still and unreachable until it is done.
+const gateEl = document.getElementById('gate');
+const behindGate = [...document.body.children].filter((el) => el !== gateEl && !['SCRIPT', 'NOSCRIPT'].includes(el.tagName));
+const SCROLL_KEYS = new Set([' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp']);
+const holdStill = (e) => {
+  if (e.type !== 'keydown' || SCROLL_KEYS.has(e.key)) e.preventDefault();
+};
+const holdOpts = { passive: false, capture: true };
+document.documentElement.classList.add('is-gated');
+behindGate.forEach((el) => (el.inert = true));
+for (const type of ['wheel', 'touchmove', 'keydown']) window.addEventListener(type, holdStill, holdOpts);
+applyLanguage(gateEl);
+
+// Development only: ?slownet simulates the live site's first-visit network (see src/dev/slow-network.js);
+// ?slownet=10 for a slower line (Mbps).
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('slownet')) {
   const { installSlowNetwork } = await import('./dev/slow-network.js');
-  installSlowNetwork();
+  installSlowNetwork({ mbps: Number(new URLSearchParams(location.search).get('slownet')) || 24 });
 }
 // AVIF frames where the browser can show them (most), else the WebP backup. Dev only: ?noavif tests the backup.
 const avif = !(import.meta.env.DEV && new URLSearchParams(location.search).has('noavif')) && (await canDecodeAvif());
@@ -151,6 +177,7 @@ function setupMap() {
 let lenis = null;
 if (!reduceMotion) {
   lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 0.9 });
+  lenis.stop(); // until the opening loading screen is done
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((time) => lenis.raf(time * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -236,6 +263,24 @@ const walkTrigger = ScrollTrigger.create({
   end: 'bottom bottom',
   onUpdate: (self) => setFrameFromProgress(self.progress),
   onRefresh: (self) => setFrameFromProgress(self.progress),
+});
+
+// The opening loading screen waits for enough of the walk (from where the visitor is) to load. Opened
+// further down the page (a link to #contact, a reload there): no wait.
+runGate({
+  el: gateEl,
+  player,
+  count: FRAME_COUNT,
+  walkSeconds: NORMAL_WALK_SECONDS,
+  maxMs: GATE_MAX_MS,
+  isBelowWalk: () => window.scrollY >= walkTrigger.end,
+  onDone: (reason) => {
+    document.documentElement.classList.remove('is-gated');
+    behindGate.forEach((el) => (el.inert = false));
+    for (const type of ['wheel', 'touchmove', 'keydown']) window.removeEventListener(type, holdStill, holdOpts);
+    lenis?.start();
+    if (import.meta.env.DEV) window.__gate = { reason, at: Math.round(performance.now()) }; // for local testing only
+  },
 });
 
 // Jump to a zone: land a little before it and glide in, so the camera arrives at the view.

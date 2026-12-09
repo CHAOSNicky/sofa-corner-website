@@ -554,6 +554,93 @@ p {
   }
 }
 
+/* ------------------------------------------------------------ opening loading screen */
+
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: var(--pad);
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, #221a14 0%, var(--bg) 72%);
+  color: var(--text);
+  text-align: center;
+  touch-action: none;
+  overscroll-behavior: contain;
+  transition: opacity 0.8s ease, visibility 0s linear 0.8s;
+}
+
+.gate.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gate.is-instant {
+  transition: none;
+}
+
+.gate-inner {
+  display: grid;
+  justify-items: center;
+}
+
+.gate-name {
+  font-family: 'Cormorant Garamond Variable', Georgia, serif;
+  font-size: clamp(42px, 7vw, 68px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.gate-text {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:lang(ta) .gate-text {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.gate-pct {
+  margin-top: clamp(30px, 7vh, 56px);
+  color: var(--accent);
+  font-family: 'Cormorant Garamond Variable', Georgia, serif;
+  font-size: clamp(68px, 12vw, 112px);
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.gate-bar {
+  display: block;
+  width: min(260px, 60vw);
+  height: 2px;
+  margin-top: 24px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(244, 226, 205, 0.12);
+}
+
+.gate-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* scrolling is blocked in main.js; the scrollbar stays, so the layout does not shift when the screen goes */
+html.is-gated.lenis.lenis-stopped {
+  overflow: visible;
+}
+
 /* ------------------------------------------------------------ buttons */
 
 .btn {

@@ -13,6 +13,7 @@
     <meta property="og:title" content="Sofa Corner · Furniture &amp; Furnishing · Namakkal" />
     <meta property="og:description" content="Take a walk through the Sofa Corner showroom in Namakkal." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <noscript><style>.gate { display: none; }</style></noscript>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -40,6 +41,16 @@
     </script>
   </head>
   <body>
+    <!-- Opening loading screen: stays until enough of the walkthrough has loaded (src/gate.js) -->
+    <div class="gate" id="gate" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="gate.loading" aria-label="Loading the showroom…">
+      <div class="gate-inner">
+        <p class="gate-name">Sofa Corner</p>
+        <p class="gate-text" data-i18n="gate.loading">Loading the showroom…</p>
+        <p class="gate-pct" aria-hidden="true">0%</p>
+        <span class="gate-bar" aria-hidden="true"><i></i></span>
+      </div>
+    </div>
+
     <a class="skip-link" href="#services" data-i18n="skip">Skip the walkthrough</a>
 
     <header class="site-header" id="header">

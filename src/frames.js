@@ -5,7 +5,8 @@
 // without AVIF get the 1280 WebP set. The set changes if the screen turns between upright and wide.
 //
 // Loading: frames are fetched as compressed blobs, many at a time (on the live site each request
-// waits ~0.4 s before data flows, so parallel requests matter more than bandwidth). The order follows
+// waits ~0.4 s before data flows, so the number of parallel requests caps the speed: 32 at a time
+// is ~76 frames/s, enough for a 24 Mbps phone line; 16 used only half of it). The order follows
 // where the visitor is: full detail just ahead, a rough version of the rest early (every 96th, 48th ...
 // frame counts as nearer than it is), and the gaps fill in as the visitor moves. On phones and
 // low-memory devices the blobs kept in memory are capped; the farthest are dropped and re-fetched from
@@ -121,7 +122,7 @@ export class FramePlayer {
     this.small = coarse || memoryGB <= 4;
     this.memCap = (this.small ? 220 : 1200) * 1048576; // compressed blobs
     this.decodeBudget = (this.small ? 160 : Math.min(480, memoryGB * 60)) * 1048576; // decoded bitmaps
-    this.concurrency = this.small ? 16 : 24; // parallel downloads
+    this.concurrency = this.small ? 32 : 48; // parallel downloads
 
     const cores = navigator.hardwareConcurrency || 4;
     this.pool = new DecoderPool(Math.max(2, Math.min(6, cores - 2)));
@@ -200,9 +201,12 @@ export class FramePlayer {
     this.seen = new Uint8Array(n);
     this.loadedAt = new Float32Array(n); // ms since page start, for measuring
     this.loadedUnique = 0;
-    this.bytes = 0;
+    this.uniqueBytes = 0; // bytes of all frames downloaded so far (each frame once)
+    this.bytes = 0; // bytes of the frames held in memory now
     this.active = 0;
     this.recentLoads = []; // times of recent downloads, to know how fast frames arrive
+    this.rateLog = []; // [time, bytes] of recent downloads, to know the connection speed
+    this.setStartedAt = performance.now();
   }
 
   setTarget(frame) {
@@ -327,7 +331,10 @@ export class FramePlayer {
         const now = performance.now();
         this.recentLoads.push(now);
         while (this.recentLoads[0] < now - 2000) this.recentLoads.shift();
+        this.rateLog.push([now, blob.size]);
+        while (this.rateLog[0][0] < now - 3000) this.rateLog.shift();
         this.loadedUnique++;
+        this.uniqueBytes += blob.size;
       }
       if (this.bytes > this.memCap) this.evictBlobs();
     } catch {
@@ -343,6 +350,32 @@ export class FramePlayer {
     };
     if (failed) setTimeout(release, 1000);
     else release();
+  }
+
+  // For the loading screen: from the current position to the end of the walk, how many frames are
+  // ready in a row, how many more are still to download, the average frame size so far, and the
+  // download speed over the last few seconds (counted from the start, so the first wait is included).
+  loadStats() {
+    const { count, seen } = this;
+    const from = Math.min(count, Math.max(1, Math.round(this.target)));
+    let ahead = 0;
+    while (from + ahead <= count && seen[from + ahead]) ahead++;
+    let missing = 0;
+    for (let i = from + ahead; i <= count; i++) if (!seen[i]) missing++;
+    const now = performance.now();
+    const WINDOW = 3000;
+    while (this.rateLog.length && this.rateLog[0][0] < now - WINDOW) this.rateLog.shift();
+    let recent = 0;
+    for (const [, b] of this.rateLog) recent += b;
+    const span = Math.min(WINDOW, now - this.setStartedAt);
+    return {
+      total: count - from + 1,
+      ahead,
+      missing,
+      avgBytes: this.loadedUnique ? this.uniqueBytes / this.loadedUnique : 0,
+      bytesPerSec: span > 0 ? (recent * 1000) / span : 0,
+      drawn: this.firstDrawAt > 0,
+    };
   }
 
   evictBlobs() {

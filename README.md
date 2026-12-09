@@ -14,6 +14,17 @@ npm run dev      # http://localhost:5173
 npm run build    # output in dist/
 ```
 
+Development only: `http://localhost:5173/?slownet` makes frame downloads behave like a first visit to the
+live site (0.42 s wait per frame, 24 Mbps shared); `?slownet=10` for a 10 Mbps line. `?noavif` tests the
+WebP backup.
+
+## Loading screen
+
+A dark loading screen (`src/gate.js`) shows when the page opens. It stays until the rest of the walk can
+finish downloading in the time a visitor scrolling at a normal pace (the whole walk in 40 s) takes to walk
+through it, or 15 s at most. Fast connections and return visits pass in a moment; opening the page further
+down (for example `#contact`) skips it. Both numbers are in `src/config.js`.
+
 ## Frames
 
 `public/frames/` holds the walkthrough, frames `0001` to `2430`, in four sets. The site picks one by
@@ -40,10 +51,11 @@ To serve the frames from another server, set `VITE_FRAME_BASE_URL` (for example
 
 | File | What |
 |---|---|
-| `src/config.js` | Frame count, zone frame ranges, scroll length |
+| `src/config.js` | Frame count, zone frame ranges, scroll length, loading screen timing |
 | `src/shop.js` | Address, phone, WhatsApp, hours, map |
 | `src/i18n.js` | All English and Tamil text |
 | `src/frames.js` | Frame loading and drawing |
+| `src/gate.js` | Opening loading screen |
 | `src/main.js` | Page behaviour (scroll, zones, video, form, language) |
 | `netlify.toml` | Netlify build and cache settings |
 
